@@ -997,7 +997,8 @@ inline const auto MOVE_TO_STRING_MAP =
 enum class MoveFlag {
     BOOSTS_ATTACKER_STAT,
     AFFECTED_BY_KINGS_ROCK,
-    BADLY_POISONS,
+    BADLY_POISONS_100,
+    BADLY_POISONS, // TODO replace
     BOOSTS_ATTACKERS_ATTACK,
     BOOSTS_ATTACKERS_CRIT_RATE,
     BOOSTS_ATTACKERS_DEFENSE, // TODO replace
@@ -1056,6 +1057,7 @@ enum class MoveFlag {
     LOWERS_DEFENDER_SPECIAL_DEFENSE_ONE_STAGE_10,
     LOWERS_DEFENDER_SPECIAL_DEFENSE_ONE_STAGE_20,
     LOWERS_DEFENDER_SPEED,
+    LOWERS_DEFENDER_SPEED_ONE_STAGE_100,
     LOWERS_DEFENDER_SPEED_TWO_STAGES_100,
     MAKES_ATTACKER_FAINT,
     MAKES_CONTACT,
@@ -1476,7 +1478,7 @@ inline constexpr std::array<
     flags[to_int(Move::Bubble)][to_int(MoveFlag::LOWERS_DEFENDER_SPEED)] = true;
     flags[to_int(Move::CottonSpore)][to_int(MoveFlag::LOWERS_DEFENDER_SPEED)] = true;
     flags[to_int(Move::ScaryFace)][to_int(MoveFlag::LOWERS_DEFENDER_SPEED_TWO_STAGES_100)] = true;
-    flags[to_int(Move::IcyWind)][to_int(MoveFlag::LOWERS_DEFENDER_SPEED)] = true;
+    flags[to_int(Move::IcyWind)][to_int(MoveFlag::LOWERS_DEFENDER_SPEED_ONE_STAGE_100)] = true;
     flags[to_int(Move::RockTomb)][to_int(MoveFlag::LOWERS_DEFENDER_SPEED)] = true;
     flags[to_int(Move::MudShot)][to_int(MoveFlag::LOWERS_DEFENDER_SPEED)] = true;
 
@@ -1841,7 +1843,7 @@ inline constexpr std::array<
     flags[to_int(Move::CrossPoison)][to_int(MoveFlag::POISONS_DEFENDER)] = true;
     flags[to_int(Move::GunkShot)][to_int(MoveFlag::POISONS_DEFENDER)] = true;
 
-    flags[to_int(Move::Toxic)][to_int(MoveFlag::BADLY_POISONS)] = true;
+    flags[to_int(Move::Toxic)][to_int(MoveFlag::BADLY_POISONS_100)] = true;
     flags[to_int(Move::PoisonFang)][to_int(MoveFlag::BADLY_POISONS)] = true;
 
     flags[to_int(Move::Sing)][to_int(MoveFlag::MAKES_DEFENDER_SLEEP)] = true;
@@ -2459,15 +2461,24 @@ inline constexpr std::array<
 }();
 
 inline bool move_has_flag(const Move move, const MoveFlag move_flag) {
-    return move != Move::MoveCount && MOVE_FLAGS[to_int(move)][to_int(move_flag)];
+    return move != Move::MoveCount &&
+        MOVE_FLAGS[to_int(move)][to_int(move_flag)];
+}
+
+inline bool either_move_has_flag(
+    const Move move1,
+    const Move move2,
+    const MoveFlag move_flag
+) {
+    return move_has_flag(move1, move_flag) || move_has_flag(move2, move_flag);
 }
 
 static constexpr std::array<
     int8_t,
-static_cast<int>(Move::MoveCount)
+    static_cast<int>(Move::MoveCount) + 1
 > MOVE_PRIORITIES =
     [] {
-        std::array<int8_t, static_cast<int>(Move::MoveCount)> array{};
+        std::array<int8_t, static_cast<int>(Move::MoveCount) + 1> array{};
         array[static_cast<int>(Move::HelpingHand)] = 5;
 
         array[static_cast<int>(Move::MagicCoat)] = 4;
@@ -2508,7 +2519,7 @@ static_cast<int>(Move::MoveCount)
         array[static_cast<int>(Move::TrickRoom)] = -7;
 
         return array;
-}();
+    }();
 
 inline int8_t get_move_priority(const Move move) {
     return MOVE_PRIORITIES[to_int(move)];
@@ -2578,6 +2589,8 @@ constexpr auto IMPLEMENTED_MOVES = [] {
     implemented_moves[to_int(Move::FlashCannon)] = true;
     implemented_moves[to_int(Move::CalmMind)] = true;
     implemented_moves[to_int(Move::Amnesia)] = true;
+    implemented_moves[to_int(Move::MirrorCoat)] = true;
+    implemented_moves[to_int(Move::IcyWind)] = true;
 
     return implemented_moves;
 }();

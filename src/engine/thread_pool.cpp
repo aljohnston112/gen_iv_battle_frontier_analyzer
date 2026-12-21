@@ -31,6 +31,7 @@ ThreadPool::ThreadPool(const size_t numThreads) {
                             std::memory_order_relaxed
                         );
                     }
+                    no_tasks_condition.notify_one();
                 }
             }
         );
@@ -59,8 +60,8 @@ void ThreadPool::addTasks(std::vector<Function>& functions) {
             functions.size(),
             std::memory_order_relaxed
         );
-        task_condition.notify_all();
     }
+    task_condition.notify_all();
 }
 
 void ThreadPool::waitForTasks() {
@@ -68,10 +69,15 @@ void ThreadPool::waitForTasks() {
             std::memory_order_relaxed
         ) > 0
     ) {
-        {
-            std::lock_guard lock(mutex);
-        }
-        std::this_thread::yield();
+        std::unique_lock lock(mutex);
+        no_tasks_condition.wait(
+            lock,
+            [this] {
+                return number_of_submitted_tasks.load(
+                    std::memory_order_relaxed
+                ) == 0;
+            }
+        );
     }
 }
 

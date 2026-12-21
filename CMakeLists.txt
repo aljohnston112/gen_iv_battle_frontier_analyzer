@@ -79,14 +79,18 @@ if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
             -fstack-protector
             --param=analyzer-max-svalue-depth=50
             -mtune=native
-            -fno-inline
     )
 else ()
     set(COMMON_COMPILE_FLAGS)
 endif ()
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 add_compile_options(${COMMON_COMPILE_FLAGS})
+set(CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG}"
+# -fno-inline"
+)
 set(CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} -O3 -flto")
+set(CMAKE_CXX_FLAGS_RELWITHDEBINFO  "${CMAKE_CXX_FLAGS_RELWITHDEBINFO} -O3")
 
 set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE TRUE)
 

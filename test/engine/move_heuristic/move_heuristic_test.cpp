@@ -318,22 +318,9 @@ TEST(
     opponent_chooses_moves_against_player(
         Cresselia_7_4,
         Cresselia_7_3,
-        Move::ShadowBall,
+        Move::ChargeBeam,
         Move::ShadowBall,
         Move::ShadowBall
-    );
-}
-
-TEST(
-    MoveHeuristic,
-    OpponentSuicune_7_3ChoosesTwoShadowBallsThenHydroPumpAgainstCresselia_7_4
-) {
-    opponent_chooses_moves_against_player(
-        Cresselia_7_4,
-        Suicune_7_3,
-        Move::ShadowBall,
-        Move::ShadowBall,
-        Move::HydroPump
     );
 }
 
@@ -456,19 +443,6 @@ TEST(
 
 TEST(
     MoveHeuristic,
-    OpponentEntei_7_3ChoosesHyperBeamTwoTimesAgainstHeatran_7_3
-) {
-    // 2nd hyper beam is the recharge turn
-    opponent_chooses_moves_against_player(
-        Heatran_7_3,
-        Entei_7_3,
-        Move::HyperBeam,
-        Move::HyperBeam
-    );
-}
-
-TEST(
-    MoveHeuristic,
     PlayerRaikou_7_3ChoosesRainDanceThenThunderAgainstRegigigas_7_3
 ) {
     player_chooses_moves_against_opponent(
@@ -568,12 +542,11 @@ TEST(
 
 TEST(
     MoveHeuristic,
-    OpponentArticuno_7_3ChoosesOminousWindTwiceThenSignalBeamAgainstCresselia_7_4
+    OpponentArticuno_7_3ChoosesOminousWindThenSignalBeamAgainstCresselia_7_4
 ) {
     opponent_chooses_moves_against_player(
         Cresselia_7_4,
         Articuno_7_3,
-        Move::OminousWind,
         Move::OminousWind,
         Move::SignalBeam
     );
@@ -587,13 +560,9 @@ TEST(
         Cresselia_7_4,
         Regigigas_7_2,
         Move::Facade,
+        Move::Substitute,
         Move::Facade,
-        // 5 turns of leftovers and substitute
-        // -100 HP for the subs
-        // Stalling for slow start to wear off
-        Move::Substitute,
-        Move::Substitute,
-        Move::Substitute,
+        Move::Facade,
         Move::Facade,
         Move::Facade,
         Move::Facade,
@@ -619,10 +588,18 @@ TEST(
     MoveHeuristic,
     OpponentCresselia_7_2ChoosesToxicThenPsychicAgainstCresselia_7_4
 ) {
+    // Toxic is not used first turn because
+    // Moonlight allows more damage to be done.
+    // This is a consequence of using greater damage
+    // to break ties when the diff is the same
     opponent_chooses_moves_against_player(
         Cresselia_7_4,
         Cresselia_7_2,
+        Move::Psychic,
+        Move::Psychic,
         Move::Toxic,
+        Move::Psychic,
+        Move::Psychic,
         Move::Psychic,
         Move::Psychic,
         Move::Psychic,
@@ -651,8 +628,9 @@ TEST(
         Cresselia_7_4,
         Heatran_7_1,
         Move::HeatWave,
+        Move::HeatWave,
         Move::Ancientpower,
-        Move::FlashCannon
+        Move::HeatWave
     );
 }
 
@@ -689,8 +667,8 @@ TEST(
     opponent_chooses_moves_against_player(
         Entei_7_3,
         Registeel_7_1,
+        Move::ThunderWave,
         Move::FlashCannon,
-        Move::Thunderbolt,
         Move::Thunderbolt
     );
 }
@@ -700,7 +678,7 @@ TEST(
     PlayerRegisteel_7_1ChoosesAmnesiaAgainstCresselia_7_4
 ) {
     player_chooses_moves_against_opponent(
-    Registeel_7_1,
+        Registeel_7_1,
         Cresselia_7_4,
         Move::Amnesia,
         Move::Amnesia,

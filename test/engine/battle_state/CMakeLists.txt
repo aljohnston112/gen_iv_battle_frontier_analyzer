@@ -7,6 +7,7 @@ add_library(
         struggle_tests.cpp
         lum_berrry_tests.cpp
         get_move_tests.cpp
+        last_move_taken_tests.cpp
 )
 
 target_link_libraries(

@@ -5,7 +5,7 @@
 #include "policies.h"
 
 template <typename... Policies>
-void try_apply_damage_to_pokemon_state(
+bool try_apply_damage_to_pokemon_state(
     const PolicyContainer<Policies...>& policy_container,
     PokemonState& pokemon_state,
     const Who who_the_state_is_for,
@@ -35,11 +35,12 @@ void try_apply_damage_to_pokemon_state(
                     )
                 );
             }
-            return;
+            return false;
         }
     }
 
-    if (pokemon_state.get_current_item_for_effect() == Item::FocusBand &&
+    const auto item = pokemon_state.get_current_item_for_effect();
+    if (item == Item::FocusBand &&
         (damage_source == DamageSource::HitInConfusion ||
             damage_source == DamageSource::OtherPokemonPowerMove) &&
         damage >= states_hp && states_hp > 0 &&
@@ -47,8 +48,14 @@ void try_apply_damage_to_pokemon_state(
     ) {
         damage = states_hp - 1;
     }
+    if (item == Item::FocusSash && damage >= states_hp &&
+        states_hp == pokemon_state.get_original_stat(Stat::Health)) {
+        damage = states_hp - 1;
+        pokemon_state.clear_current_item();
+    }
 
     pokemon_state.add_damage(damage, damage_source);
+    return true;
 }
 
 #endif //GEN_IV_BATTLE_FRONTIER_ANALYZER_BATTLE_STATE_PROXY_H

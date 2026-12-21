@@ -360,6 +360,20 @@ const CustomPokemon Registeel_7_1{
     .pounds = 451.9
 };
 
+const CustomPokemon Suicune_7_1{
+    .unique_id = "Suicune_7_1",
+    .name = Pokemon::Suicune,
+    .ability = Ability::Pressure,
+    .level = 50,
+    .item = Item::FocusSash,
+    .types = {PokemonType::Water, PokemonType::NoType},
+    .moves = {
+        Move::MirrorCoat, Move::IcyWind, Move::OminousWind, Move::Surf
+    },
+    .stats = {172, 82, 132, 138, 179, 102},
+    .pounds = 412.3
+};
+
 const CustomPokemon Suicune_7_2{
     .unique_id = "Suicune_7_2",
     .name = Pokemon::Suicune,

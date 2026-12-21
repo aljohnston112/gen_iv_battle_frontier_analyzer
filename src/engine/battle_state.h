@@ -133,6 +133,13 @@ enum class DamageSource {
     DontCare
 };
 
+struct MoveDamage {
+    Move move = Move::MoveCount;
+    uint16_t damage = 0;
+
+    bool operator==(const MoveDamage&) const = default;
+};
+
 class PokemonState {
     const CustomPokemon* pokemon;
 
@@ -164,6 +171,10 @@ class PokemonState {
     std::array<PokemonType, 2> current_types;
     Move last_used_move = Move::MoveCount;
     bool was_damaged_this_turn = false;
+    MoveDamage last_move_that_dealt_damage{
+        .move = Move::MoveCount,
+        .damage = 0
+    };
     // If any fields are added, UPDATE THE HASH
 
     void set_stat(const Stat stat, const uint16_t new_stat) {
@@ -269,6 +280,19 @@ public:
                     get_current_stat(Stat::Health) - hp_lost
                 )
             );
+    }
+
+
+    [[nodiscard]] MoveDamage get_last_move_that_dealt_damage() const {
+        return last_move_that_dealt_damage;
+    }
+
+    void set_last_move_that_dealt_damage(
+        const Move move,
+        const uint16_t damage
+    ) {
+        last_move_that_dealt_damage =
+            MoveDamage{.move = move, .damage = damage};
     }
 
     [[nodiscard]] bool has_status(const Status status) const {
@@ -579,6 +603,8 @@ public:
         if (has_status_with_stage(StatusWithStage::Asleep)) {
             decrement_status_with_stage_value(StatusWithStage::Asleep);
         }
+        last_move_that_dealt_damage =
+            MoveDamage{.move = Move::MoveCount, .damage = 0};
     }
 
     void set_item(const Item item) {
@@ -604,65 +630,67 @@ public:
     friend struct std::hash<PokemonState>;
 };
 
-template <typename T>
-std::size_t hash_vector_of_enums(const std::vector<T>& values) noexcept {
-    std::size_t hash = 0;
-    for (const auto& value : values) {
-        hash = hash_combine(
-            hash,
-            std::hash<int>{}(to_int(value))
-        );
-    }
-
-    return hash;
-}
-
-template <typename T, size_t N>
-size_t hash_array_of_enums(
-    const std::array<T, N>& array
-) noexcept {
-    size_t hash = 0;
-    for (const auto& value : array) {
-        hash = hash_combine(
-            hash,
-            std::hash<int>{}(to_int(value))
-        );
-    }
-    return hash;
-}
-
-template <typename T, size_t N>
-size_t hash_array(const std::array<T, N>& array) {
-    size_t hash = 0;
-    for (const auto& value : array) {
-        hash = hash_combine(hash, std::hash<T>{}(value));
-    }
-    return hash;
-}
-
-template <>
-struct std::hash<PokemonState> {
-    size_t operator()(const PokemonState& state) const noexcept {
-        return hash_combine(
-            0,
-            std::hash<std::string>{}(state.pokemon->unique_id),
-            std::hash<int>{}(to_int(state.current_item)),
-            std::hash<int>{}(to_int(state.current_status_condition)),
-            hash_array(state.current_stats),
-            hash_array(state.statuses),
-            hash_array(state.statuses_with_stage),
-            hash_array(state.status_stages),
-            hash_array(state.move_statuses_with_stage),
-            hash_array(state.move_status_stages),
-            hash_array(state.stat_stages),
-            hash_array(state.power_points),
-            hash_vector_of_enums(state.current_moves),
-            hash_array_of_enums(state.current_types),
-            std::hash<int>{}(to_int(state.last_used_move)),
-            std::hash<bool>{}(state.was_damaged_this_turn)
-        );
-    }
-};
+// template <typename T>
+// std::size_t hash_vector_of_enums(const std::vector<T>& values) noexcept {
+//     std::size_t hash = 0;
+//     for (const auto& value : values) {
+//         hash = hash_combine(
+//             hash,
+//             std::hash<int>{}(to_int(value))
+//         );
+//     }
+//
+//     return hash;
+// }
+//
+// template <typename T, size_t N>
+// size_t hash_array_of_enums(
+//     const std::array<T, N>& array
+// ) noexcept {
+//     size_t hash = 0;
+//     for (const auto& value : array) {
+//         hash = hash_combine(
+//             hash,
+//             std::hash<int>{}(to_int(value))
+//         );
+//     }
+//     return hash;
+// }
+//
+// template <typename T, size_t N>
+// size_t hash_array(const std::array<T, N>& array) {
+//     size_t hash = 0;
+//     for (const auto& value : array) {
+//         hash = hash_combine(hash, std::hash<T>{}(value));
+//     }
+//     return hash;
+// }
+//
+// template <>
+// struct std::hash<PokemonState> {
+//     size_t operator()(const PokemonState& state) const noexcept {
+//         return hash_combine(
+//             0,
+//             std::hash<std::string>{}(state.pokemon->unique_id),
+//             std::hash<int>{}(to_int(state.current_item)),
+//             std::hash<int>{}(to_int(state.current_status_condition)),
+//             hash_array(state.current_stats),
+//             hash_array(state.statuses),
+//             hash_array(state.statuses_with_stage),
+//             hash_array(state.status_stages),
+//             hash_array(state.move_statuses_with_stage),
+//             hash_array(state.move_status_stages),
+//             hash_array(state.stat_stages),
+//             hash_array(state.power_points),
+//             hash_vector_of_enums(state.current_moves),
+//             hash_array_of_enums(state.current_types),
+//             std::hash<int>{}(to_int(state.last_used_move)),
+//             std::hash<bool>{}(state.was_damaged_this_turn),
+//             std::hash<int>{}(to_int(state.last_move_that_dealt_damage.move)),
+//             std::hash<int>{}(state.last_move_that_dealt_damage.damage)
+//         );
+//     }
+// };
 
 class BattleState {
     std::array<bool, to_int(FieldStatus::FieldStatusCount)> field_statuses{};
@@ -679,6 +707,12 @@ public:
     PokemonState opponent;
 
     // If any fields are added, UPDATE THE HASH
+
+    BattleState(
+        const CustomPokemon& player_in,
+        const CustomPokemon& opponent_in
+    ) : player(PokemonState{&player_in}),
+        opponent(PokemonState{&opponent_in}) {}
 
     BattleState(
         PokemonState&& player_in,
@@ -740,19 +774,19 @@ private:
         opponent.on_new_weather(current_weather);
     }
 
-    friend struct std::hash<BattleState>;
+    // friend struct std::hash<BattleState>;
 };
 
-template <>
-struct std::hash<BattleState> {
-    size_t operator()(const BattleState& state) const noexcept {
-        return hash_combine(
-            0,
-            std::hash<int>{}(to_int(state.current_weather)),
-            std::hash<int>{}(state.weather_turns_left),
-            std::hash<PokemonState>{}(state.player),
-            std::hash<PokemonState>{}(state.opponent),
-            std::hash<int>{}(to_int(state.last_used_move))
-        );
-    }
-};
+// template <>
+// struct std::hash<BattleState> {
+//     size_t operator()(const BattleState& state) const noexcept {
+//         return hash_combine(
+//             0,
+//             std::hash<int>{}(to_int(state.current_weather)),
+//             std::hash<int>{}(state.weather_turns_left),
+//             std::hash<PokemonState>{}(state.player),
+//             std::hash<PokemonState>{}(state.opponent),
+//             std::hash<int>{}(to_int(state.last_used_move))
+//         );
+//     }
+// };

@@ -841,7 +841,7 @@ TEST(MoveExecution, HammerArmDropsSpeedOneStage) {
     EXPECT_EQ(battle_state.player.get_stat_stage(Stat::Speed), -1);
 }
 
-TEST(MoveExecution, ScaryFaceMakesSpeedStageOfOpponentDropByTwo) {
+TEST(MoveExecution, ScaryFaceMakesSpeedStageOfDefenderDropByTwo) {
     BattleState battle_state{
         PokemonState{&Heatran_7_1},
         PokemonState{&Heatran_7_1}
@@ -854,6 +854,21 @@ TEST(MoveExecution, ScaryFaceMakesSpeedStageOfOpponentDropByTwo) {
         2
     );
 }
+
+TEST(MoveExecution, IcyWindMakesSpeedStageOfDefenderDropByOne) {
+    BattleState battle_state{
+        PokemonState{&Heatran_7_1},
+        PokemonState{&Suicune_7_1}
+    };
+
+    move_does_not_drop_players_stat_past_negative_six_on_true_roll(
+        battle_state,
+        Move::IcyWind,
+        Stat::Speed,
+        1
+    );
+}
+
 
 // Accuracy and Evasion
 // =============================================================================

@@ -12,7 +12,6 @@ inline std::array<int16_t, LEVEL + 1> DAMAGE_CACHE = [] {
     return array;
 }();
 
-
 inline uint8_t get_crit_stage_for_attacker(
     const PokemonState& attacker,
     const Move move
@@ -53,6 +52,9 @@ uint16_t get_damage_of_move(
     if (defender_ability == Ability::FlashFire &&
         move_info->type == PokemonType::Fire
     ) [[unlikely]] {
+        return 0;
+    }
+    if (move == Move::MirrorCoat) [[unlikely]] {
         return 0;
     }
 
@@ -268,13 +270,15 @@ uint16_t execute_power_move(
         who_attacker_is
     );
 
-    try_apply_damage_to_pokemon_state(
+    if (try_apply_damage_to_pokemon_state(
         policy_container,
         defender,
         who_defender_is,
         damage,
         DamageSource::OtherPokemonPowerMove
-    );
+    )) {
+        defender.set_last_move_that_dealt_damage(move->move, damage);
+    }
 
     const auto defender_item = defender.get_current_item_for_effect();
     if (get_effectiveness(defender.get_types(), move->type) > 16 &&
@@ -283,7 +287,6 @@ uint16_t execute_power_move(
     ) [[unlikely]] {
         defender.clear_current_item();
     }
-
     return hp_before - defender.get_current_stat(Stat::Health);
 }
 
@@ -307,7 +310,7 @@ uint16_t calculate_confused_hit_damage(
     if (attacker_item == Item::SilkScarf) {
         power = static_cast<uint16_t>(power * 6u / 5u);
     }
-    // Power boosted by 50% if Helping Hand is in effect
+    // TODO Power boosted by 50% if Helping Hand is in effect
 
     uint32_t attacker_attack = attacker.get_current_stat(Stat::Attack);
     if (attacker_item == Item::ChoiceBand) {
@@ -458,8 +461,24 @@ inline bool move_always_hits(
     return false;
 }
 
+enum class PreMoveExecutionResult {
+    Missed,
+    NoEffect,
+    Hit,
+    HitNoEffect
+};
+
+constexpr bool move_will_hit(const PreMoveExecutionResult result) {
+    return result == PreMoveExecutionResult::Hit ||
+        result == PreMoveExecutionResult::HitNoEffect;
+}
+
+constexpr bool move_will_hit_with_effect(const PreMoveExecutionResult result) {
+    return result == PreMoveExecutionResult::Hit;
+}
+
 template <typename... Policies>
-bool move_does_nothing(
+PreMoveExecutionResult check_move_pre_execution(
     const PolicyContainer<Policies...>& policy_container,
     const BattleState& battle_state,
     const MoveInfo* attacker_move_info,
@@ -489,13 +508,13 @@ bool move_does_nothing(
             attacker_move
         )
     ) {
-        return true;
+        return PreMoveExecutionResult::Missed;
     }
 
     if (attacker_move_info->category != Category::STATUS &&
         get_effectiveness(defender_state->get_types(), move_type) == 0
     ) {
-        return true;
+        return PreMoveExecutionResult::HitNoEffect;
     }
 
     if ((attacker_move == Move::SunnyDay &&
@@ -505,21 +524,22 @@ bool move_does_nothing(
         (attacker_move == Move::RainDance &&
             battle_state.has_weather(Weather::Rain))
     ) {
-        return true;
+        return PreMoveExecutionResult::NoEffect;
     }
 
     if (attacker_move == Move::LightScreen &&
         attacker_state->has_status_with_stage(StatusWithStage::LightScreening)
     ) {
-        return true;
+        return PreMoveExecutionResult::NoEffect;
     }
 
     if ((attacker_move == Move::Twister || attacker_move == Move::Thunder) &&
         defender_state->is_semi_invulnerable()
     ) [[unlikely]] {
-        return !defender_state->has_move_status_with_stage(
-            MoveStatusWithStage::SkyHigh
-        );
+        return defender_state->has_move_status_with_stage(
+                   MoveStatusWithStage::SkyHigh)
+                   ? PreMoveExecutionResult::Hit
+                   : PreMoveExecutionResult::NoEffect;
     }
 
     if (((attacker_move == Move::Blizzard &&
@@ -528,41 +548,52 @@ bool move_does_nothing(
                 battle_state.has_weather(Weather::Rain))) &&
         defender_state->is_semi_invulnerable()
     ) [[unlikely]] {
-        return !(
+        return
             attacker_move == Move::Thunder &&
             defender_state->has_move_status_with_stage(
                 MoveStatusWithStage::SkyHigh
             )
-        );
+                ? PreMoveExecutionResult::Hit
+                : PreMoveExecutionResult::NoEffect;
     }
 
     const Ability defender_ability = defender_state->get_current_ability();
     if (defender_ability == Ability::Levitate &&
         move_type == PokemonType::Ground
     ) [[unlikely]] {
-        return true;
+        return PreMoveExecutionResult::HitNoEffect;
     }
 
     if (attacker_move == Move::Rest &&
         (attacker_state->has_status_with_stage(StatusWithStage::Asleep) ||
             attacker_state->get_current_stat(Stat::Health) ==
             attacker_state->get_original_stat(Stat::Health))) {
-        return true;
+        return PreMoveExecutionResult::NoEffect;
     }
 
     if (attacker_move == Move::Moonlight &&
         attacker_state->get_current_stat(Stat::Health) ==
         attacker_state->get_original_stat(Stat::Health)
     ) {
-        return true;
+        return PreMoveExecutionResult::NoEffect;
     }
 
     // All cases where this is false should be above
     if (defender_state->is_semi_invulnerable()) {
-        return true;
+        return PreMoveExecutionResult::NoEffect;
     }
 
-    return false;
+    if (attacker_move == Move::MirrorCoat &&
+        (attacker_state->get_last_move_that_dealt_damage().move ==
+            Move::MoveCount ||
+            get_move_info(
+                attacker_state->get_last_move_that_dealt_damage().move
+            )->category != Category::SPECIAL)
+    ) {
+        return PreMoveExecutionResult::NoEffect;
+    }
+
+    return PreMoveExecutionResult::Hit;
 }
 
 template <typename... Policies>
@@ -648,6 +679,18 @@ uint16_t execute_struggle(
     PokemonState& defender,
     const Who who_attacker_is
 ) {
+    const PreMoveExecutionResult pre_move_execution_result =
+        check_move_pre_execution(
+            policy_container,
+            battle_state,
+            get_move_info(Move::Struggle),
+            who_attacker_is
+        );
+    if (!move_will_hit(pre_move_execution_result)
+    ) {
+        return 0;
+    }
+
     uint16_t damage = get_struggle_damage(
         policy_container,
         attacker,
@@ -665,20 +708,16 @@ uint16_t execute_struggle(
             : Who::Player;
 
     const uint16_t hp_before = defender.get_current_stat(Stat::Health);
-
-    if (!move_does_nothing(
-            policy_container,
-            battle_state,
-            get_move_info(Move::Struggle),
-            who_attacker_is
-        )
-    ) {
-        try_apply_damage_to_pokemon_state(
-            policy_container,
-            defender,
-            who_defender_is,
-            damage,
-            DamageSource::OtherPokemonPowerMove
+    if (try_apply_damage_to_pokemon_state(
+        policy_container,
+        defender,
+        who_defender_is,
+        damage,
+        DamageSource::OtherPokemonPowerMove
+    )) {
+        defender.set_last_move_that_dealt_damage(
+            Move::Struggle,
+            hp_before - defender.get_current_stat(Stat::Health)
         );
     }
     try_apply_damage_to_pokemon_state(
@@ -780,7 +819,7 @@ void apply_move_effects_to_defender(
         roll_burn(policy_container, defender, who_defender_is, 10);
     }
 
-    if (move_has_flag(attacker_move, MoveFlag::BADLY_POISONS)
+    if (move_has_flag(attacker_move, MoveFlag::BADLY_POISONS_100)
     ) [[unlikely]] {
         defender.try_set_status_condition(StatusCondition::BadlyPoisoned);
     }
@@ -845,7 +884,17 @@ void apply_move_effects_to_defender(
         );
     }
 
+
     if (move_has_flag(
+            attacker_move,
+            MoveFlag::LOWERS_DEFENDER_SPEED_ONE_STAGE_100
+        )
+    ) [[unlikely]] {
+        defender.decrease_stat_stage<Stat::Speed>(
+            1,
+            StatDropSource::OtherMove
+        );
+    } else if (move_has_flag(
             attacker_move,
             MoveFlag::LOWERS_DEFENDER_SPEED_TWO_STAGES_100
         )
@@ -900,6 +949,64 @@ void apply_move_effects_to_defender(
             roll_flinch(policy_container, defender, who_defender_is, 10);
         }
     }
+}
+
+template <typename... Policies>
+uint16_t execute_mirror_coat(
+    const PolicyContainer<Policies...>& policy_container,
+    BattleState& battle_state,
+    Who who_attacker_is
+) {
+    const PreMoveExecutionResult pre_move_execution_result =
+        check_move_pre_execution(
+            policy_container,
+            battle_state,
+            get_move_info(Move::MirrorCoat),
+            who_attacker_is
+        );
+    if (!move_will_hit(pre_move_execution_result)
+    ) {
+        return 0;
+    }
+
+    const bool is_player_attacker = who_attacker_is == Who::Player;
+    PokemonState& attacker =
+        is_player_attacker
+            ? battle_state.player
+            : battle_state.opponent;
+    const uint16_t damage = static_cast<uint16_t>(
+        std::max(
+            1,
+            attacker.get_last_move_that_dealt_damage().damage * 2
+        )
+    );
+    PokemonState& defender =
+        is_player_attacker
+            ? battle_state.opponent
+            : battle_state.player;
+    const Who who_defender_is =
+        who_attacker_is == Who::Player
+            ? Who::Opponent
+            : Who::Player;
+
+    const uint16_t hp_before = defender.get_current_stat(Stat::Health);
+    if (move_will_hit_with_effect(pre_move_execution_result)) {
+        if (try_apply_damage_to_pokemon_state(
+            policy_container,
+            defender,
+            who_defender_is,
+            damage,
+            DamageSource::OtherPokemonPowerMove
+        )) {
+            defender.set_last_move_that_dealt_damage(
+                Move::MirrorCoat,
+                hp_before - defender.get_current_stat(Stat::Health)
+            );
+        }
+    } else {
+        defender.set_last_move_that_dealt_damage(Move::MirrorCoat, 0);
+    }
+    return hp_before - defender.get_current_stat(Stat::Health);
 }
 
 template <typename... Policies>
@@ -1004,6 +1111,7 @@ uint16_t execute_move(
     // "Being unable to attack for other reasons"
     // also must return before the confusion check!
 
+    const auto attacker_item = attacker.get_current_item_for_effect();
     if (attacker.get_status_stage(StatusWithStage::Confused) > 0) {
         if (policy_container.roll_for_self_hit(50, who_attacker_is)) {
             hit_from_confusion(
@@ -1032,17 +1140,7 @@ uint16_t execute_move(
         battle_state.set_last_used_move(attacker_move);
     };
 
-    if (move_does_nothing(
-            policy_container,
-            battle_state,
-            attacker_move_info,
-            who_attacker_is
-        )
-    ) {
-        commit_move_execution();
-        return 0;
-    }
-
+    // Struggle does it's own pre move execution check
     if (attacker_move == Move::Struggle) {
         return execute_struggle(
             policy_container,
@@ -1051,6 +1149,23 @@ uint16_t execute_move(
             defender,
             who_attacker_is
         );
+    }
+
+    const PreMoveExecutionResult pre_move_execution_result =
+        check_move_pre_execution(
+            policy_container,
+            battle_state,
+            attacker_move_info,
+            who_attacker_is
+        );
+    if (!move_will_hit(pre_move_execution_result)) {
+        commit_move_execution();
+        return 0;
+    }
+    if (!move_will_hit_with_effect(pre_move_execution_result)) {
+        defender.set_last_move_that_dealt_damage(attacker_move, 0);
+        commit_move_execution();
+        return 0;
     }
 
     if (attacker_move == Move::Curse) {
@@ -1091,7 +1206,6 @@ uint16_t execute_move(
         attacker.clear_move_status_with_stage(MoveStatusWithStage::Charging);
     }
 
-    const auto attacker_item = attacker.get_current_item_for_effect();
     if (attacker_move == Move::Hail) {
         uint8_t turns = 5;
         if (attacker_item == Item::IcyRock) {
@@ -1221,6 +1335,12 @@ uint16_t execute_move(
             policy_container,
             battle_state,
             attacker_move_info,
+            who_attacker_is
+        );
+    } else if (attacker_move == Move::MirrorCoat) {
+        damage = execute_mirror_coat(
+            policy_container,
+            battle_state,
             who_attacker_is
         );
     }

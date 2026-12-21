@@ -78,7 +78,7 @@ struct PokemonBattleResultEntries {
 inline unsigned int getNumberOfThreads() {
     static unsigned int numThreads = std::thread::hardware_concurrency();
     if (MULTI_THREADED) {
-        return numThreads * 10;
+        return numThreads;
     }
     return 1;
 }
@@ -87,6 +87,7 @@ using Function = std::move_only_function<void()>;
 
 class ThreadPool {
     std::atomic<size_t> number_of_submitted_tasks{0};
+    std::condition_variable no_tasks_condition;
 
     std::vector<std::jthread> threads{};
 

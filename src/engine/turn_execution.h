@@ -20,8 +20,8 @@ Who who_goes_first(
     const int8_t opponent_move_priority = get_move_priority(opponent_move);
     if (player_move_priority != opponent_move_priority) {
         return player_move_priority > opponent_move_priority
-            ? Who::Player
-            : Who::Opponent;
+                   ? Who::Player
+                   : Who::Opponent;
     }
     return player_faster ? Who::Player : Who::Opponent;
 }
@@ -51,28 +51,45 @@ TurnResult execute_turn(
     if (battle_state.is_battle_over()) {
         throw std::runtime_error{"Battle is over at start of turn"};
     }
+    const PokemonState& first_state =
+        first == Who::Player
+            ? battle_state.player
+            : battle_state.opponent;
+    const PokemonState& second_state =
+        first == Who::Player
+            ? battle_state.opponent
+            : battle_state.player;
+    // A KO'd attacker can still execute a move; needed for hits to KO lookahead
+    // if (attacker.get_current_stat(Stat::Health) <= 0) {
+    //     return 0;
+    // }
+
+    const uint16_t seconds_hp = second_state.get_current_stat(Stat::Health);
+    execute_move(
+        policy_container,
+        battle_state,
+        first,
+        first_move
+    );
     const uint16_t first_move_damage =
-        execute_move(
-            policy_container,
-            battle_state,
-            first,
-            first_move
-        );
+        seconds_hp - second_state.get_current_stat(Stat::Health);
 
     uint16_t second_move_damage = 0;
     if (!battle_state.is_battle_over()) {
+        const uint16_t firsts_hp = first_state.get_current_stat(Stat::Health);
+        execute_move(
+            policy_container,
+            battle_state,
+            second,
+            second_move
+        );
         second_move_damage =
-            execute_move(
-                policy_container,
-                battle_state,
-                second,
-                second_move
-            );
+            firsts_hp - first_state.get_current_stat(Stat::Health);
     }
     apply_end_of_turn(policy_container, battle_state);
 
     return TurnResult{
-        .battle_state= std::forward<State>(battle_state),
+        .battle_state = std::forward<State>(battle_state),
         .player_move_used = player_move,
         .player_move_damage =
         player_goes_first ? first_move_damage : second_move_damage,

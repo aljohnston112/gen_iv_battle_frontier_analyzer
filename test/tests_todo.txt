@@ -50,6 +50,7 @@ TODO
     Guts ignores burn modifier to attack
 
     Charge Beam is chosen when it leads to better outcome
+    Hyper Beam is chosen when it leads to better outcome
     Scary Face is chosen when it leads to better outcome
     Moonlight is chosen when it leads to better outcome
     Fire Fang is chosen when it leads to better outcome
@@ -59,6 +60,8 @@ TODO
     Steel Wing is chosen when it leads to better outcome
     Mist Ball is chosen when it leads to better outcome
     Energy Ball is chosen when it leads to better outcome
+    Earth Power is chosen when it leads to better outcome
+    Shadow Ball is chosen when its boost leads to better outcome
     Rest is chosen when its boost leads to better outcome
     Hail is chosen when it's damage leads to better outcome
     Hammer Arm is chosen when its boost leads to better outcome
@@ -208,3 +211,13 @@ TODO
     If a confused Pokémon has used Rage and then selects a different move, it will snap out of confusion, but its rage will still be building.
 
     Magic Guard prevents paralysis from preventing movement
+
+    Focus Sash will enable defender to survive with 1 HP, if it has full HP and is hit by a one-hit knockout move
+    Focus Sash can protect from all strikes of a multistrike move.
+    Focus Sash can protect its holder from Future Sight and Doom Desire.
+
+    Mirror Coat does not work on Dark type defenders
+    Mirror Coat will only consider the last strike of a multistrike move.
+    Mirror Coat does not counter Beat Up
+    Mirror Coat counters Hidden Power
+    Mirror Coat becomes a special move with 1 base power if it took 0 damage from a special move.

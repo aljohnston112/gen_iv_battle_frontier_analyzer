@@ -5,11 +5,6 @@
 #include "policies.h"
 #include "turn_execution.h"
 
-struct MoveDamage {
-    Move move = Move::MoveCount;
-    uint16_t damage = 0;
-};
-
 struct MoveResult {
     Move evaluated_move = Move::MoveCount;
     std::array<MoveDamage, 8> line{};
@@ -58,6 +53,10 @@ MoveResult get_move_result(
     const Who who_attacker_is,
     const Move attacker_move
 ) {
+    if (attacker_move == Move::MirrorCoat) {
+        return {.evaluated_move = Move::MirrorCoat };
+    }
+
     uint16_t damage = get_damage_of_move(
         policy_container,
         battle_state,
@@ -102,7 +101,9 @@ MoveResult get_move_result(
     return best;
 }
 
+template <typename... Policies>
 inline bool is_further_evaluation_needed(
+    const PolicyContainer<Policies...>& policy_container,
     const BattleState& battle_state,
     const Move attacker_move,
     const Who who_attacker_is,
@@ -124,60 +125,130 @@ inline bool is_further_evaluation_needed(
     }
 
     // RIP this takes too long; may try to bring back to life if depth is capped to less than 7
-    // if (attacker.get_stat_stage(Stat::Health) <
+    // if (
+    //     attacker.get_stat_stage(Stat::Health) <
     //     attacker.get_original_stat(Stat::Health) / 2 &&
-    //     (attacker_move == Move::Moonlight || attacker_move == Move::Rest)
+    //     (attacker_move == Move::Moonlight
+    //          ||
+    //          attacker_move == Move::Rest
+    //         )
     // ) {
     //     return true;
     // }
-    // TODO test one vs the other
 
-    if (move_has_flag(attacker_move, MoveFlag::CHANGES_WEATHER)) [[unlikely]] {
+    if (either_move_has_flag(
+            attacker_move,
+            defender_move,
+            MoveFlag::CHANGES_WEATHER
+        )
+    ) [[unlikely]] {
         return true;
     }
 
-    if (attacker_move == Move::LightScreen &&
-        !attacker.has_status_with_stage(StatusWithStage::LightScreening)
+    if ((attacker_move == Move::LightScreen &&
+            !attacker.has_status_with_stage(StatusWithStage::LightScreening)) ||
+        (defender_move == Move::LightScreen &&
+            get_move_info(attacker_move)->category == Category::SPECIAL)
     ) {
         return true;
     }
 
-    if (move_has_flag(attacker_move, MoveFlag::REQUIRES_CHARGING_TURN)
+    if (either_move_has_flag(
+            attacker_move,
+            defender_move,
+            MoveFlag::REQUIRES_CHARGING_TURN
+        )
     ) [[unlikely]] {
         return true;
     }
 
-    if (move_has_flag(attacker_move, MoveFlag::REQUIRES_RECHARGE_TURN)
+    if (either_move_has_flag(
+            attacker_move,
+            defender_move,
+            MoveFlag::REQUIRES_RECHARGE_TURN
+        )
     ) [[unlikely]] {
         return true;
     }
+
+    constexpr uint8_t min_max_stat_stage = 6;
 
     if ((move_has_flag(
                 attacker_move,
-                MoveFlag::LOWERS_ATTACKERS_SPECIAL_ATTACK_TWO_STAGES
-                ) && attacker.get_stat_stage(Stat::SpecialAttack) > -6) ||
+                MoveFlag::LOWERS_ATTACKERS_SPECIAL_ATTACK_TWO_STAGES) &&
+            attacker.get_stat_stage(Stat::SpecialAttack) >
+            -min_max_stat_stage) ||
         (move_has_flag(
-                attacker_move,
-                MoveFlag::LOWERS_DEFENDER_SPEED_TWO_STAGES_100
+                defender_move,
+                MoveFlag::LOWERS_ATTACKERS_SPECIAL_ATTACK_TWO_STAGES) &&
+            defender.get_stat_stage(Stat::SpecialAttack) >
+            -min_max_stat_stage) ||
+        (
+            (move_has_flag(
+                    attacker_move,
+                    MoveFlag::LOWERS_DEFENDER_SPEED_TWO_STAGES_100
+                ) ||
+                move_has_flag(
+                    attacker_move,
+                    MoveFlag::LOWERS_DEFENDER_SPEED_ONE_STAGE_100)
             ) &&
             defender.get_current_stat(Stat::Speed) >=
             attacker.get_current_stat(Stat::Speed)
         ) ||
+        (
+            (move_has_flag(
+                    defender_move,
+                    MoveFlag::LOWERS_DEFENDER_SPEED_TWO_STAGES_100
+                ) ||
+                move_has_flag(
+                    defender_move,
+                    MoveFlag::LOWERS_DEFENDER_SPEED_ONE_STAGE_100)
+            ) &&
+            attacker.get_current_stat(Stat::Speed) >=
+            defender.get_current_stat(Stat::Speed)
+        ) ||
         (move_has_flag(
-            attacker_move,
-            MoveFlag::BOOSTS_ATTACKERS_SPECIAL_ATTACK_ONE_STAGE_100
-        ) && attacker.get_stat_stage(Stat::SpecialAttack) < 6) ||
+                attacker_move,
+                MoveFlag::BOOSTS_ATTACKERS_SPECIAL_ATTACK_ONE_STAGE_100
+            ) && attacker.get_stat_stage(Stat::SpecialAttack) <
+            min_max_stat_stage) ||
         (move_has_flag(
-            attacker_move,
-            MoveFlag::BOOSTS_ATTACKERS_SPECIAL_DEFENSE_ONE_STAGE_100
-        ) && attacker.get_stat_stage(Stat::SpecialDefense) < 6) ||
+                defender_move,
+                MoveFlag::BOOSTS_ATTACKERS_SPECIAL_ATTACK_ONE_STAGE_100
+            ) && defender.get_stat_stage(Stat::SpecialAttack) <
+            min_max_stat_stage) ||
         (move_has_flag(
-           attacker_move,
-           MoveFlag::BOOSTS_ATTACKERS_SPECIAL_DEFENSE_TWO_STAGES_100
-       ) && attacker.get_stat_stage(Stat::SpecialDefense) < 6)  ||
-        (attacker_move == Move::Curse &&
-            (attacker.get_stat_stage(Stat::Attack) < 6 ||
-                attacker.get_stat_stage(Stat::Defense) < 6))
+                attacker_move,
+                MoveFlag::BOOSTS_ATTACKERS_SPECIAL_DEFENSE_ONE_STAGE_100
+            ) && attacker.get_stat_stage(Stat::SpecialDefense) <
+            min_max_stat_stage) ||
+        (move_has_flag(
+                defender_move,
+                MoveFlag::BOOSTS_ATTACKERS_SPECIAL_DEFENSE_ONE_STAGE_100
+            ) && defender.get_stat_stage(Stat::SpecialDefense) <
+            min_max_stat_stage) ||
+        (move_has_flag(
+                attacker_move,
+                MoveFlag::BOOSTS_ATTACKERS_SPECIAL_DEFENSE_TWO_STAGES_100
+            ) && attacker.get_stat_stage(Stat::SpecialDefense) <
+            min_max_stat_stage) ||
+        (move_has_flag(
+                defender_move,
+                MoveFlag::BOOSTS_ATTACKERS_SPECIAL_DEFENSE_TWO_STAGES_100
+            ) && defender.get_stat_stage(Stat::SpecialDefense) <
+            min_max_stat_stage) ||
+        (!attacker.has_type(PokemonType::Ghost) &&
+            attacker_move == Move::Curse &&
+            (attacker.get_stat_stage(Stat::Attack) < min_max_stat_stage ||
+                attacker.get_stat_stage(Stat::Defense) < min_max_stat_stage)) ||
+        (attacker.has_type(PokemonType::Ghost) &&
+            !defender.has_status(Status::Cursed)) ||
+        (!attacker.has_type(PokemonType::Ghost) &&
+            defender_move == Move::Curse &&
+            (defender.get_stat_stage(Stat::Attack) < min_max_stat_stage ||
+                defender.get_stat_stage(Stat::Defense) < min_max_stat_stage)) ||
+        (defender.has_type(PokemonType::Ghost) &&
+            !attacker.has_status(Status::Cursed))
     ) [[unlikely]] {
         return true;
     }
@@ -191,21 +262,25 @@ inline bool is_further_evaluation_needed(
         }
 
         if ((move_has_flag(
-                attacker_move,
-                MoveFlag::LOWERS_DEFENDER_DEFENSE_ONE_STAGE_20
-            ) && defender.get_stat_stage(Stat::Defense) > -6) ||
+                    attacker_move,
+                    MoveFlag::LOWERS_DEFENDER_DEFENSE_ONE_STAGE_20
+                ) && defender.get_stat_stage(Stat::Defense) >
+                -min_max_stat_stage) ||
             (move_has_flag(
-                attacker_move,
-                MoveFlag::LOWERS_DEFENDER_SPECIAL_DEFENSE_ONE_STAGE_10
-            ) && defender.get_stat_stage(Stat::SpecialDefense) > -6)  ||
+                    attacker_move,
+                    MoveFlag::LOWERS_DEFENDER_SPECIAL_DEFENSE_ONE_STAGE_10
+                ) && defender.get_stat_stage(Stat::SpecialDefense) >
+                -min_max_stat_stage) ||
             (move_has_flag(
-                attacker_move,
-                MoveFlag::LOWERS_DEFENDER_SPECIAL_DEFENSE_ONE_STAGE_20
-            ) && defender.get_stat_stage(Stat::SpecialDefense) > -6)  ||
+                    attacker_move,
+                    MoveFlag::LOWERS_DEFENDER_SPECIAL_DEFENSE_ONE_STAGE_20
+                ) && defender.get_stat_stage(Stat::SpecialDefense) >
+                -min_max_stat_stage) ||
             (move_has_flag(
-                attacker_move,
-                MoveFlag::BOOSTS_ATTACKERS_SPECIAL_ATTACK_ONE_STAGE_70
-            ) && attacker.get_stat_stage(Stat::SpecialAttack) < 6)
+                    attacker_move,
+                    MoveFlag::BOOSTS_ATTACKERS_SPECIAL_ATTACK_ONE_STAGE_70
+                ) && attacker.get_stat_stage(Stat::SpecialAttack) <
+                min_max_stat_stage)
         ) [[unlikely]] {
             return true;
         }
@@ -217,18 +292,70 @@ inline bool is_further_evaluation_needed(
         ) {
             return true;
         }
+    } else {
+        // Attacker is player
+        if (move_has_flag(
+                defender_move,
+                MoveFlag::OMNI_BOOSTS_ATTACKER)
+        ) [[unlikely]] {
+            return true;
+        }
+
+        if ((move_has_flag(
+                    defender_move,
+                    MoveFlag::LOWERS_DEFENDER_DEFENSE_ONE_STAGE_20
+                ) && attacker.get_stat_stage(Stat::Defense) >
+                -min_max_stat_stage) ||
+            (move_has_flag(
+                    defender_move,
+                    MoveFlag::LOWERS_DEFENDER_SPECIAL_DEFENSE_ONE_STAGE_10
+                ) && attacker.get_stat_stage(Stat::SpecialDefense) >
+                -min_max_stat_stage) ||
+            (move_has_flag(
+                    defender_move,
+                    MoveFlag::LOWERS_DEFENDER_SPECIAL_DEFENSE_ONE_STAGE_20
+                ) && attacker.get_stat_stage(Stat::SpecialDefense) >
+                -min_max_stat_stage) ||
+            (move_has_flag(
+                    defender_move,
+                    MoveFlag::BOOSTS_ATTACKERS_SPECIAL_ATTACK_ONE_STAGE_70
+                ) && defender.get_stat_stage(Stat::SpecialAttack) <
+                min_max_stat_stage)
+        ) [[unlikely]] {
+            return true;
+        }
+
+        if (move_has_flag(
+                defender_move,
+                MoveFlag::BURNS_DEFENDER_10
+            )
+        ) {
+            return true;
+        }
     }
 
-    if (who_attacker_is == Who::Player &&
-        move_has_flag(
-            defender_move,
-            MoveFlag::LOWERS_DEFENDER_SPECIAL_ATTACK_ONE_STAGE_50) &&
-        get_move_info(attacker_move)->category == Category::SPECIAL
-    )[[unlikely]] {
-        return true;
+    if (who_attacker_is == Who::Player) {
+        if (move_has_flag(
+                defender_move,
+                MoveFlag::LOWERS_DEFENDER_SPECIAL_ATTACK_ONE_STAGE_50) &&
+            get_move_info(attacker_move)->category == Category::SPECIAL
+        )[[unlikely]] {
+            return true;
+        }
+    } else {
+        // Attacker is opponent
+        if (move_has_flag(
+                attacker_move,
+                MoveFlag::LOWERS_DEFENDER_SPECIAL_ATTACK_ONE_STAGE_50) &&
+            defender_move != Move::MoveCount &&
+            get_move_info(defender_move)->category == Category::SPECIAL
+        ) [[unlikely]] {
+            return true;
+        }
     }
 
-    if (attacker_move == Move::Substitute
+    if (attacker_move == Move::Substitute ||
+        defender_move == Move::Substitute
         // &&
         // !attacker.has_move_status_with_stage(
         //     MoveStatusWithStage::BehindSubstitute
@@ -237,16 +364,31 @@ inline bool is_further_evaluation_needed(
         return true;
     }
 
-    if (move_has_flag(attacker_move, MoveFlag::BADLY_POISONS) &&
-        !defender.has_status_condition(StatusCondition::BadlyPoisoned)
+    if (attacker.has_move_status_with_stage(MoveStatusWithStage::BehindSubstitute) ||
+        defender.has_move_status_with_stage(MoveStatusWithStage::BehindSubstitute)) {
+        return true;
+    }
+
+    if (move_has_flag(attacker_move, MoveFlag::BADLY_POISONS_100) &&
+        !defender.has_status_condition(StatusCondition::BadlyPoisoned) &&
+        !(defender.has_type(PokemonType::Poison) ||
+            defender.has_type(PokemonType::Steel))
     ) {
         return true;
     }
 
-    if (attacker_move == Move::Avalanche &&
-        defender_move_result.line_size > 0 &&
-        defender_move_result.line[0].damage >
-        attacker.get_current_stat(Stat::Health)
+    if ((attacker_move == Move::Avalanche &&
+            defender_move_result.line_size > 0 &&
+            defender_move_result.line[0].damage <
+            attacker.get_current_stat(Stat::Health)) ||
+        defender_move == Move::Avalanche
+    ) {
+        return true;
+    }
+
+    if (attacker_move == Move::MirrorCoat &&
+        defender_move != Move::MoveCount &&
+        get_move_info(defender_move)->category == Category::SPECIAL
     ) {
         return true;
     }
@@ -379,7 +521,6 @@ MoveResults get_move_results_when_choosing_move(
             }
             : std::nullopt;
     attacker_results.won = best_move_results.attacker_results.won;
-
     return
     {
         .attacker_results = attacker_results,
@@ -552,6 +693,13 @@ MoveResults get_best_move_result(
             .defender_results = *defender_move_results
         };
     }
+    MoveResult base_best_attacker_move{
+        .evaluated_move = Move::MoveCount,
+        .line = {},
+        .line_size = 0,
+        .total_damage = 0,
+        .hits_to_ko = std::nullopt
+    };
     MoveResult best_attacker_move{
         .evaluated_move = Move::MoveCount,
         .line = {},
@@ -594,11 +742,25 @@ MoveResults get_best_move_result(
             : battle_state.player;
     for (const auto move : moves) {
         const auto& move_info = get_move_info(move);
-        if (move_does_nothing(
-                policy_container,
-                battle_state,
-                move_info,
-                who_attacker_is)
+        if (move_info->category != category) {
+            continue;
+        }
+        const bool atacker_goes_first = who_attacker_is == who_goes_first(
+            policy_container,
+            battle_state,
+            is_player_attacker ? move : temp_defender_move.evaluated_move,
+            is_player_attacker ? temp_defender_move.evaluated_move : move
+        );
+        if ((atacker_goes_first &&
+                !move_will_hit_with_effect(
+                    check_move_pre_execution(
+                        policy_container,
+                        battle_state,
+                        move_info,
+                        who_attacker_is
+                    )
+                )) ||
+            (atacker_goes_first && move == Move::MirrorCoat)
         ) {
             continue;
         }
@@ -606,203 +768,219 @@ MoveResults get_best_move_result(
             continue;
         }
 
-        if (move_info->category == category ||
-            move_info->category == Category::STATUS
+
+        const MoveResult base_attacker_move_result = get_move_result(
+            policy_container,
+            battle_state,
+            who_attacker_is,
+            move
+        );
+        MoveResult current_move_result = base_attacker_move_result;
+        if (!defender_move_results.has_value() ||
+            (defender_move_results->evaluated_move != Move::MoveCount &&
+                !defender.has_power_points(
+                    defender_move_results->evaluated_move
+                ))
         ) {
-            MoveResult current_move_result =
-                get_move_result(
+            // Attacker and defender are swapped
+            // in order to get the move the defender will use
+            // in response to this move
+            temp_defender_move =
+                choose_move_against_defender(
                     policy_container,
                     battle_state,
-                    who_attacker_is,
-                    move
-                );
-            if (!defender_move_results.has_value() ||
-                (defender_move_results->evaluated_move != Move::MoveCount &&
-                    !defender.has_power_points(
-                        defender_move_results->evaluated_move
-                    ))
-            ) {
-                // Attacker and defender are swapped
-                // in order to get the move the defender will use
-                // in response to this move
-                temp_defender_move =
-                    choose_move_against_defender(
-                        policy_container,
-                        battle_state,
-                        defender.get_moves(
-                            policy_container.can_use_less_accurate_moves(
-                                who_defender_is
-                            )
-                        ),
-                        who_defender_is,
-                        std::nullopt,
-                        current_move_result,
-                        depth
-                    ).attacker_results;
-            } else {
-                temp_defender_move = *defender_move_results;
-            }
+                    defender.get_moves(
+                        policy_container.can_use_less_accurate_moves(
+                            who_defender_is
+                        )
+                    ),
+                    who_defender_is,
+                    std::nullopt,
+                    current_move_result,
+                    depth
+                ).attacker_results;
+        } else {
+            temp_defender_move = *defender_move_results;
+        }
 
-            const bool further_evaluation_needed =
-                is_further_evaluation_needed(
+        const bool further_evaluation_needed =
+            is_further_evaluation_needed(
+                policy_container,
+                battle_state,
+                move,
+                who_attacker_is,
+                temp_defender_move
+            ) &&
+            attacker.get_moves(
+                policy_container.can_use_less_accurate_moves(
+                    who_attacker_is
+                )
+            ).size() > 1 && depth < MAX_DEPTH;
+        if (further_evaluation_needed &&
+            !battle_state.is_battle_over()
+        ) {
+            MoveResults temp_best_move_results =
+                get_move_results_when_choosing_move(
+                    policy_container,
                     battle_state,
                     move,
-                    who_attacker_is,
-                    temp_defender_move
-                ) &&
-                attacker.get_moves(
-                    policy_container.can_use_less_accurate_moves(
-                        who_attacker_is
-                    )
-                ).size() > 1 && depth < MAX_DEPTH;
-            if (further_evaluation_needed &&
-                !battle_state.is_battle_over()
-            ) {
-                MoveResults temp_best_move_results =
-                    get_move_results_when_choosing_move(
-                        policy_container,
-                        battle_state,
-                        move,
-                        temp_defender_move,
-                        who_attacker_is,
-                        depth
-                    );
-                current_move_result =
-                    temp_best_move_results.attacker_results;
-            }
-
-            int64_t new_diff = get_hit_diff_of_move_results(
-                current_move_result,
-                temp_defender_move,
-                depth
-            );
-
-            if (best_attacker_move.evaluated_move == Move::MoveCount) {
-                best_attacker_move = current_move_result;
-                best_defender_move = temp_defender_move;
-                diff = new_diff;
-                continue;
-            }
-
-            const bool lost =
-                best_attacker_move.won == true &&
-                current_move_result.won == false;
-            if (lost) {
-                continue;
-            }
-
-            const bool won =
-                current_move_result.won == true &&
-                best_attacker_move.won == false;
-            if (won) {
-                best_attacker_move = current_move_result;
-                best_defender_move = temp_defender_move;
-                diff = new_diff;
-                continue;
-            }
-
-            const bool has_better_diff = new_diff > diff;
-            if (has_better_diff) {
-                best_attacker_move = current_move_result;
-                best_defender_move = temp_defender_move;
-                diff = new_diff;
-                continue;
-            }
-
-            const bool has_equal_diff = new_diff == diff;
-            if (!has_equal_diff) {
-                continue;
-            }
-
-            const bool has_better_hits_to_ko =
-                (current_move_result.hits_to_ko.has_value() &&
-                    !best_attacker_move.hits_to_ko.has_value()) ||
-                (current_move_result.hits_to_ko.has_value() &&
-                    *best_attacker_move.hits_to_ko >
-                    *current_move_result.hits_to_ko);
-            if (has_better_hits_to_ko) {
-                best_attacker_move = current_move_result;
-                best_defender_move = temp_defender_move;
-                diff = new_diff;
-                continue;
-            }
-
-            const bool has_equal_hits_to_ko =
-                (!current_move_result.hits_to_ko.has_value() &&
-                    !best_attacker_move.hits_to_ko.has_value()) ||
-                (current_move_result.hits_to_ko.has_value() &&
-                    *best_attacker_move.hits_to_ko ==
-                    *current_move_result.hits_to_ko);
-            if (!has_equal_hits_to_ko) {
-                continue;
-            }
-
-            const bool has_better_damage =
-                best_attacker_move.total_damage <
-                current_move_result.total_damage;
-            if (has_better_damage) {
-                best_attacker_move = current_move_result;
-                best_defender_move = temp_defender_move;
-                diff = new_diff;
-                continue;
-            }
-
-            const bool has_equal_damage =
-                best_attacker_move.total_damage ==
-                current_move_result.total_damage;
-            const bool both_won =
-                current_move_result.won == true &&
-                best_attacker_move.won == true;
-            if (!both_won && !has_equal_damage) {
-                continue;
-            }
-
-            const BattleState temp_best_battle_state =
-                evaluate_lines(
-                    policy_container,
-                    battle_state,
-                    best_attacker_move,
                     temp_defender_move,
-                    who_attacker_is
-                );
-            const BattleState temp_current_battle_state =
-                evaluate_lines(
-                    policy_container,
-                    battle_state,
-                    current_move_result,
-                    temp_defender_move,
-                    who_attacker_is
-                );
-            if (first_battle_state_is_better_for_attacker(
-                    temp_current_battle_state,
-                    current_move_result,
-                    temp_best_battle_state,
-                    best_attacker_move,
                     who_attacker_is,
                     depth
-                )
+                );
+            current_move_result =
+                temp_best_move_results.attacker_results;
+        }
+
+        int64_t new_diff = get_hit_diff_of_move_results(
+            current_move_result,
+            temp_defender_move,
+            depth
+        );
+
+        if (best_attacker_move.evaluated_move == Move::MoveCount) {
+            best_attacker_move = current_move_result;
+            base_best_attacker_move = base_attacker_move_result;
+            best_defender_move = temp_defender_move;
+            diff = new_diff;
+            continue;
+        }
+
+        const bool lost =
+            best_attacker_move.won == true &&
+            current_move_result.won == false;
+        if (lost) {
+            continue;
+        }
+
+        const bool won =
+            current_move_result.won == true &&
+            best_attacker_move.won == false;
+        if (won) {
+            best_attacker_move = current_move_result;
+            base_best_attacker_move = base_attacker_move_result;
+            best_defender_move = temp_defender_move;
+            diff = new_diff;
+            continue;
+        }
+
+        const bool has_better_diff = new_diff > diff;
+        if (has_better_diff) {
+            best_attacker_move = current_move_result;
+            base_best_attacker_move = base_attacker_move_result;
+            best_defender_move = temp_defender_move;
+            diff = new_diff;
+            continue;
+        }
+
+        const bool has_equal_diff = new_diff == diff;
+        if (!has_equal_diff) {
+            continue;
+        }
+
+        const bool has_better_hits_to_ko =
+            (current_move_result.hits_to_ko.has_value() &&
+                !best_attacker_move.hits_to_ko.has_value()) ||
+            (current_move_result.hits_to_ko.has_value() &&
+                *best_attacker_move.hits_to_ko >
+                *current_move_result.hits_to_ko);
+        if (has_better_hits_to_ko) {
+            best_attacker_move = current_move_result;
+            base_best_attacker_move = base_attacker_move_result;
+            best_defender_move = temp_defender_move;
+            diff = new_diff;
+            continue;
+        }
+
+        const bool has_equal_hits_to_ko =
+            (!current_move_result.hits_to_ko.has_value() &&
+                !best_attacker_move.hits_to_ko.has_value()) ||
+            (current_move_result.hits_to_ko.has_value() &&
+                *best_attacker_move.hits_to_ko ==
+                *current_move_result.hits_to_ko);
+        if (!has_equal_hits_to_ko) {
+            continue;
+        }
+
+        const bool has_better_damage =
+            best_attacker_move.total_damage <
+            current_move_result.total_damage;
+        if (has_better_damage) {
+            best_attacker_move = current_move_result;
+            base_best_attacker_move = base_attacker_move_result;
+            best_defender_move = temp_defender_move;
+            diff = new_diff;
+            continue;
+        }
+
+        const bool has_equal_damage =
+            best_attacker_move.total_damage ==
+            current_move_result.total_damage;
+        const bool both_won =
+            current_move_result.won == true &&
+            best_attacker_move.won == true;
+        if (!both_won && !has_equal_damage) {
+            continue;
+        }
+
+        const BattleState temp_best_battle_state =
+            evaluate_lines(
+                policy_container,
+                battle_state,
+                best_attacker_move,
+                temp_defender_move,
+                who_attacker_is
+            );
+        const BattleState temp_current_battle_state =
+            evaluate_lines(
+                policy_container,
+                battle_state,
+                current_move_result,
+                temp_defender_move,
+                who_attacker_is
+            );
+        if (first_battle_state_is_better_for_attacker(
+                temp_current_battle_state,
+                current_move_result,
+                temp_best_battle_state,
+                best_attacker_move,
+                who_attacker_is,
+                depth
+            )
+        ) {
+            best_attacker_move = current_move_result;
+            best_defender_move = temp_defender_move;
+            diff = new_diff;
+            const PokemonState& temp_attacker =
+                is_player_attacker
+                    ? temp_current_battle_state.player
+                    : temp_current_battle_state.opponent;
+            const PokemonState& temp_defender =
+                is_player_attacker
+                    ? temp_current_battle_state.opponent
+                    : temp_current_battle_state.player;
+            if (temp_attacker.get_current_stat(Stat::Health) > 0 &&
+                temp_defender.get_current_stat(Stat::Health) <= 0
             ) {
-                best_attacker_move = current_move_result;
-                best_defender_move = temp_defender_move;
-                diff = new_diff;
-                const PokemonState& temp_attacker =
-                    is_player_attacker
-                        ? temp_current_battle_state.player
-                        : temp_current_battle_state.opponent;
-                const PokemonState& temp_defender =
-                    is_player_attacker
-                        ? temp_current_battle_state.opponent
-                        : temp_current_battle_state.player;
-                if (temp_attacker.get_current_stat(Stat::Health) > 0 &&
-                    temp_defender.get_current_stat(Stat::Health) <= 0
-                ) {
-                    best_attacker_move.won = true;
-                } else if (
-                    temp_attacker.get_current_stat(Stat::Health) <= 0
-                ) {
-                    best_attacker_move.won = false;
-                }
+                best_attacker_move.won = true;
+            } else if (
+                temp_attacker.get_current_stat(Stat::Health) <= 0
+            ) {
+                best_attacker_move.won = false;
             }
+        }
+        if (base_attacker_move_result.total_damage >
+            base_best_attacker_move.total_damage
+        ) {
+            best_attacker_move = current_move_result;
+            base_best_attacker_move = base_attacker_move_result;
+            best_defender_move = temp_defender_move;
+            // new_diff = get_hit_diff_of_move_results(
+            //     base_attacker_move_result,
+            //     temp_defender_move,
+            //     depth
+            // );
+            diff = new_diff;
         }
     }
     return {
@@ -997,40 +1175,122 @@ MoveResults get_best_move_result(
             defender_move_results,
             depth
         );
+    const MoveResults best_status =
+        get_best_move_result(
+            policy_container,
+            battle_state,
+            who_attacker_is,
+            moves,
+            Category::STATUS,
+            std::nullopt,
+            defender_move_results,
+            depth
+        );
 
-    if (!best_physical.attacker_results.hits_to_ko) {
-        return best_special;
+    if (best_physical.attacker_results.evaluated_move == Move::MoveCount &&
+        best_special.attacker_results.evaluated_move == Move::MoveCount
+    ) {
+        return best_status;
     }
 
-    if (!best_special.attacker_results.hits_to_ko) {
+    if (best_physical.attacker_results.evaluated_move == Move::MoveCount &&
+        best_status.attacker_results.evaluated_move == Move::MoveCount
+    ) {
+        return best_special;
+    }
+    if (best_special.attacker_results.evaluated_move == Move::MoveCount &&
+        best_status.attacker_results.evaluated_move == Move::MoveCount
+    ) {
         return best_physical;
     }
 
-    const uint16_t physical_hits_taken =
+    if (!best_physical.attacker_results.hits_to_ko &&
+        !best_special.attacker_results.hits_to_ko &&
+        best_status.attacker_results.hits_to_ko
+    ) {
+        return best_status;
+    }
+
+    if (!best_physical.attacker_results.hits_to_ko &&
+        !best_status.attacker_results.hits_to_ko &&
+        best_special.attacker_results.hits_to_ko
+    ) {
+        return best_special;
+    }
+
+    if (!best_special.attacker_results.hits_to_ko &&
+        !best_status.attacker_results.hits_to_ko &&
+        best_physical.attacker_results.hits_to_ko
+    ) {
+        return best_physical;
+    }
+
+    const int16_t status_hits_taken =
+        best_status.defender_results.hits_to_ko
+            ? *best_status.defender_results.hits_to_ko
+            : 0;
+    const int16_t status_hits_given =
+        best_status.attacker_results.hits_to_ko
+            ? *best_status.attacker_results.hits_to_ko
+            : UINT8_MAX;
+    const int32_t status_diff =
+        static_cast<int32_t>(status_hits_taken) - status_hits_given;
+
+    const int16_t physical_hits_taken =
         best_physical.defender_results.hits_to_ko
             ? *best_physical.defender_results.hits_to_ko
-            : UINT16_MAX;
-    const uint16_t physical_hits_given =
+            : 0;
+    const int16_t physical_hits_given =
         best_physical.attacker_results.hits_to_ko
             ? *best_physical.attacker_results.hits_to_ko
-            : UINT16_MAX;
+            : UINT8_MAX;
     const int32_t physical_diff =
         static_cast<int32_t>(physical_hits_taken) - physical_hits_given;
-    const uint16_t special_hits_taken =
+
+    const int16_t special_hits_taken =
         best_special.defender_results.hits_to_ko
             ? *best_special.defender_results.hits_to_ko
-            : UINT16_MAX;
-    const uint16_t special_hits_given =
+            : 0;
+    const int16_t special_hits_given =
         best_special.attacker_results.hits_to_ko
             ? *best_special.attacker_results.hits_to_ko
-            : UINT16_MAX;
+            : UINT8_MAX;
     const int32_t special_diff =
         static_cast<int32_t>(special_hits_taken) - special_hits_given;
-
-    if (physical_diff > special_diff ||
-        (physical_diff == special_diff &&
-            best_physical.attacker_results.total_damage >
-            best_special.attacker_results.total_damage)
+    if (status_diff >= physical_diff && status_diff >= special_diff) {
+        if (status_diff > physical_diff && status_diff > special_diff) {
+            return best_status;
+        }
+        if (((best_status.defender_results.total_damage <
+                    best_physical.defender_results.total_damage ||
+                    best_physical.defender_results.evaluated_move ==
+                    Move::MoveCount) &&
+                (best_status.defender_results.total_damage <
+                    best_special.defender_results.total_damage ||
+                    best_special.defender_results.evaluated_move ==
+                    Move::MoveCount)) ||
+            ((best_status.defender_results.total_damage ==
+                    best_physical.defender_results.total_damage ||
+                    best_physical.defender_results.evaluated_move ==
+                    Move::MoveCount) &&
+                (best_status.defender_results.total_damage ==
+                    best_special.defender_results.total_damage ||
+                    best_special.defender_results.evaluated_move ==
+                    Move::MoveCount) &&
+                (best_status.attacker_results.total_damage >=
+                    best_physical.attacker_results.total_damage ||
+                    best_physical.defender_results.evaluated_move ==
+                    Move::MoveCount) &&
+                (best_status.attacker_results.total_damage >=
+                    best_special.attacker_results.total_damage ||
+                    best_special.defender_results.evaluated_move ==
+                    Move::MoveCount))
+        ) {
+            return best_status;
+        }
+    }
+    if (best_physical.attacker_results.evaluated_move != Move::MoveCount &&
+        physical_diff >= status_diff && physical_diff >= special_diff
     ) {
         return best_physical;
     }
@@ -1072,11 +1332,13 @@ MoveResults choose_move_against_defender(
         bool attacker_had_no_usable_moves = false;
         if (best_move.attacker_results.evaluated_move == Move::MoveCount) {
             for (const auto move : attacker_moves) {
-                if (!move_does_nothing(
-                        policy_container,
-                        battle_state,
-                        get_move_info(move),
-                        who_attacker_is
+                if (move_will_hit(
+                        check_move_pre_execution(
+                            policy_container,
+                            battle_state,
+                            get_move_info(move),
+                            who_attacker_is
+                        )
                     )
                 ) {
                     throw std::runtime_error{"Usable move was not chosen"};
@@ -1102,15 +1364,18 @@ MoveResults choose_move_against_defender(
             const std::vector<Move> defender_moves =
                 defender.get_moves(
                     policy_container.can_use_less_accurate_moves(
-                        who_defender_is)
+                        who_defender_is
+                    )
                 );
             bool defender_has_usable_move = false;
             for (const auto move : defender_moves) {
-                if (!move_does_nothing(
-                        policy_container,
-                        battle_state,
-                        get_move_info(move),
-                        who_defender_is
+                if (move_will_hit(
+                        check_move_pre_execution(
+                            policy_container,
+                            battle_state,
+                            get_move_info(move),
+                            who_defender_is
+                        )
                     )
                 ) {
                     defender_has_usable_move = true;

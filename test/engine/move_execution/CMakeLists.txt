@@ -38,6 +38,8 @@ add_library(
         avalanche_tests.cpp
         light_screen_tests.cpp
         focus_band_tests.cpp
+        focus_sash_tests.cpp
+        mirror_coat_tests.cpp
 )
 
 target_link_libraries(
