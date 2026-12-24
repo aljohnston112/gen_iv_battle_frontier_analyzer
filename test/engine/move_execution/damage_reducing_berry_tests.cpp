@@ -79,3 +79,77 @@ TEST(
         battle_state.player.get_current_item_for_effect()
     );
 }
+
+TEST(MoveExecution, YacheBerryActivatesWhenIceMoveIsSuperEffective) {
+    BattleState battle_state{
+        PokemonState{&Zapdos_7_1},
+        PokemonState{&Suicune_7_1}
+    };
+
+    execute_move(
+        DEFAULT_POLICY_CONTAINER_WITHOUT_LOGGING,
+        battle_state,
+        Who::Opponent,
+        Move::IcyWind
+    );
+
+    EXPECT_EQ(
+        battle_state.player.get_original_stat(Stat::Health) - 33,
+        battle_state.player.get_current_stat(Stat::Health)
+    );
+
+    EXPECT_EQ(
+        Item::NoItem,
+        battle_state.player.get_current_item_for_effect()
+    );
+}
+
+TEST(MoveExecution, YacheBerryDoesNotActivateWhenMoveIsNotSuperEffective) {
+    BattleState battle_state{
+        PokemonState{&Zapdos_7_1},
+        PokemonState{&Suicune_7_1}
+    };
+
+    execute_move(
+        DEFAULT_POLICY_CONTAINER_WITHOUT_LOGGING,
+        battle_state,
+        Who::Opponent,
+        Move::Surf
+    );
+
+    EXPECT_EQ(
+        battle_state.player.get_original_stat(Stat::Health) - 82,
+        battle_state.player.get_current_stat(Stat::Health)
+    );
+    EXPECT_EQ(
+        Item::YacheBerry,
+        battle_state.player.get_current_item_for_effect()
+    );
+}
+
+TEST(
+    MoveExecution,
+    YacheBerryDoesNotActivateWhenGroundMoveIsNotSuperEffective
+    ) {
+    BattleState battle_state{
+        PokemonState{&Suicune_7_1},
+        PokemonState{&Suicune_7_1}
+    };
+    battle_state.player.set_item(Item::YacheBerry);
+
+    execute_move(
+        DEFAULT_POLICY_CONTAINER_WITHOUT_LOGGING,
+        battle_state,
+        Who::Opponent,
+        Move::IcyWind
+    );
+
+    EXPECT_EQ(
+        battle_state.player.get_original_stat(Stat::Health) - 10,
+        battle_state.player.get_current_stat(Stat::Health)
+    );
+    EXPECT_EQ(
+        Item::YacheBerry,
+        battle_state.player.get_current_item_for_effect()
+    );
+}

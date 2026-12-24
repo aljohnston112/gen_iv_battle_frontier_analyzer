@@ -416,6 +416,21 @@ const CustomPokemon Suicune_7_3{
     .pounds = 412.3
 };
 
+const CustomPokemon Zapdos_7_1{
+    .unique_id = "Zapdos_7_1",
+    .name = Pokemon::Zapdos,
+    .ability = Ability::Pressure,
+    .level = 50,
+    .item = Item::YacheBerry,
+    .types = {PokemonType::Electric, PokemonType::Flying},
+    .moves = {
+        Move::RainDance, Move::Thunder,
+        Move::DrillPeck, Move::ThunderWave
+    },
+    .stats = {162, 138, 102, 142, 107, 148},
+    .pounds = 116
+};
+
 const CustomPokemon Zapdos_7_2{
     .unique_id = "Zapdos_7_2",
     .name = Pokemon::Zapdos,

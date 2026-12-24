@@ -16,7 +16,6 @@ struct MoveResult {
     void add_line_item(const MoveDamage move_damage) {
         if (line_size < line.size()) {
             line[line_size++] = move_damage;
-            total_damage += move_damage.damage;
         }
     }
 };
@@ -54,7 +53,7 @@ MoveResult get_move_result(
     const Move attacker_move
 ) {
     if (attacker_move == Move::MirrorCoat) {
-        return {.evaluated_move = Move::MirrorCoat };
+        return {.evaluated_move = Move::MirrorCoat};
     }
 
     uint16_t damage = get_damage_of_move(
@@ -93,9 +92,13 @@ MoveResult get_move_result(
     best.hits_to_ko = hits_to_ko;
     if (hits_to_ko.has_value()) {
         for (uint16_t i = 0; i < *hits_to_ko; i++) {
-            best.add_line_item(MoveDamage{
-                .move = attacker_move, .damage = damage
-            });
+            best.add_line_item(
+                MoveDamage{
+                    .move = attacker_move,
+                    .damage = damage
+                }
+            );
+            best.total_damage += damage;
         }
     }
     return best;
@@ -364,8 +367,10 @@ inline bool is_further_evaluation_needed(
         return true;
     }
 
-    if (attacker.has_move_status_with_stage(MoveStatusWithStage::BehindSubstitute) ||
-        defender.has_move_status_with_stage(MoveStatusWithStage::BehindSubstitute)) {
+    if (attacker.has_move_status_with_stage(
+            MoveStatusWithStage::BehindSubstitute) ||
+        defender.has_move_status_with_stage(
+            MoveStatusWithStage::BehindSubstitute)) {
         return true;
     }
 
@@ -428,6 +433,14 @@ MoveResults get_move_results_when_choosing_move(
 
     BattleState temp_battle_state = battle_state;
     const bool attacker_is_player = who_attacker_is == Who::Player;
+    const PokemonState& attacker =
+        attacker_is_player
+            ? battle_state.player
+            : battle_state.opponent;
+    const PokemonState& defender =
+        attacker_is_player
+            ? battle_state.opponent
+            : battle_state.player;
     const PokemonState& temp_attacker =
         attacker_is_player
             ? temp_battle_state.player
@@ -474,6 +487,9 @@ MoveResults get_move_results_when_choosing_move(
                 }
             );
         }
+        attacker_results.total_damage +=
+            defender.get_current_stat(Stat::Health) -
+            temp_defender.get_current_stat(Stat::Health);
         return MoveResults{
             .attacker_results = attacker_results,
             .defender_results = defender_move_result
@@ -492,6 +508,9 @@ MoveResults get_move_results_when_choosing_move(
             .damage = attacker_move_damage
         }
     );
+    attacker_results.total_damage +=
+        defender.get_current_stat(Stat::Health) -
+        temp_defender.get_current_stat(Stat::Health);
     MoveResults best_move_results = get_best_move_result(
         policy_container,
         temp_battle_state,
@@ -514,6 +533,17 @@ MoveResults get_move_results_when_choosing_move(
         }
         i++;
     }
+    for (auto j = best_move_results.attacker_results.line_size;
+         j < best_move_results.attacker_results.hits_to_ko;
+         ++j
+    ) {
+        attacker_results.add_line_item(
+            MoveDamage{
+                .move = best_move_results.attacker_results.evaluated_move,
+                .damage = 0
+            }
+        );
+    }
     attacker_results.hits_to_ko =
         best_move_results.attacker_results.hits_to_ko
             ? std::optional<uint16_t>{
@@ -521,6 +551,8 @@ MoveResults get_move_results_when_choosing_move(
             }
             : std::nullopt;
     attacker_results.won = best_move_results.attacker_results.won;
+    attacker_results.total_damage +=
+        best_move_results.attacker_results.total_damage;
     return
     {
         .attacker_results = attacker_results,
@@ -983,6 +1015,14 @@ MoveResults get_best_move_result(
             diff = new_diff;
         }
     }
+    best_attacker_move.total_damage = std::min(
+        best_attacker_move.total_damage,
+        defender.get_current_stat(Stat::Health)
+    );
+    best_defender_move.total_damage = std::min(
+        best_defender_move.total_damage,
+        attacker.get_current_stat(Stat::Health)
+    );
     return {
         .attacker_results = best_attacker_move,
         .defender_results = best_defender_move
