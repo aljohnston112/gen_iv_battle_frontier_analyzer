@@ -8,7 +8,7 @@
 
 TEST(
     MoveHeuristic,
-    PlayerCresselia_7_4ChoosesSignalBeamAndOpponentCresselia_7_4ChoosesPsychic
+    PlayerCresselia_7_4ChoosesMoonlightAndOpponentCresselia_7_4ChoosesPsychic
 ) {
     const BattleState battle_state{
         PokemonState{&Cresselia_7_4},
@@ -28,7 +28,7 @@ TEST(
 
     EXPECT_EQ(
         player_move_results.attacker_results.evaluated_move,
-        Move::SignalBeam
+        Move::Moonlight
     );
     EXPECT_EQ(
         player_move_results.defender_results.evaluated_move,
@@ -67,7 +67,7 @@ TEST(
 
 TEST(
     MoveHeuristic,
-    Heatran_7_3ChoosesEarthPowerAndOpponentHeatran_7_3ChoosesEarthPower
+    Heatran_7_3ChoosesDarkPulseAndOpponentHeatran_7_3ChoosesEarthPower
 ) {
     const BattleState battle_state{
         PokemonState{&Heatran_7_3},
@@ -86,7 +86,7 @@ TEST(
 
     EXPECT_EQ(
         player_move_results.attacker_results.evaluated_move,
-        Move::EarthPower
+        Move::DarkPulse
     );
     EXPECT_EQ(
         player_move_results.defender_results.evaluated_move,
@@ -304,22 +304,24 @@ TEST(
     opponent_chooses_moves_against_player(
         Cresselia_7_4,
         Regigigas_7_3,
-        Move::Ancientpower,
         Move::FocusBlast,
         Move::Ancientpower,
+        Move::Thunderbolt,
+        Move::Thunderbolt,
         Move::Thunderbolt
     );
 }
 
 TEST(
     MoveHeuristic,
-    OpponentCresselia_7_3ChoosesShadowBallAndEnergyBallAgainstCresselia_7_4
+    OpponentCresselia_7_3ChoosesShadowBallAgainstCresselia_7_4
 ) {
     opponent_chooses_moves_against_player(
         Cresselia_7_4,
         Cresselia_7_3,
         Move::ChargeBeam,
-        Move::ShadowBall,
+        Move::EnergyBall,
+        Move::ChargeBeam,
         Move::ShadowBall
     );
 }
@@ -475,13 +477,14 @@ TEST(
 
 TEST(
     MoveHeuristic,
-    OpponentCresselia_7_4ChoosesPsychicTwiceThenSignalBeamAgainstCresselia_7_4
+    OpponentCresselia_7_4ChoosesPsychicThenSignalBeamAgainstCresselia_7_4
 ) {
     opponent_chooses_moves_against_player(
         Cresselia_7_4,
         Cresselia_7_4,
         Move::Psychic,
         Move::Psychic,
+        Move::SignalBeam,
         Move::SignalBeam,
         Move::SignalBeam
     );
@@ -495,9 +498,8 @@ TEST(
         Cresselia_7_4,
         Regirock_7_3,
         Move::Curse,
-        Move::StoneEdge,
-        Move::StoneEdge,
-        Move::StoneEdge,
+        Move::Curse,
+        Move::Curse,
         Move::StoneEdge
     );
 }
@@ -559,10 +561,15 @@ TEST(
     opponent_chooses_moves_against_player(
         Cresselia_7_4,
         Regigigas_7_2,
-        Move::Facade,
+        Move::Substitute,
+        Move::DoubleTeam,
+        Move::DoubleTeam,
         Move::Substitute,
         Move::Facade,
-        Move::Facade,
+        Move::DoubleTeam,
+        Move::DoubleTeam,
+        Move::DoubleTeam,
+        Move::DoubleTeam,
         Move::Facade,
         Move::Facade,
         Move::Facade,
@@ -573,12 +580,12 @@ TEST(
 
 TEST(
     MoveHeuristic,
-    OpponentHeatran_7_3ChoosesEarthPowerThenFlamethrowerAgainstRegigigas_7_2
+    OpponentHeatran_7_3ChoosesFlamethrowerAgainstRegigigas_7_2
 ) {
     opponent_chooses_moves_against_player(
         Regigigas_7_2,
         Heatran_7_3,
-        Move::EarthPower,
+        Move::Flamethrower,
         Move::Flamethrower,
         Move::DragonPulse
     );
@@ -595,9 +602,8 @@ TEST(
     opponent_chooses_moves_against_player(
         Cresselia_7_4,
         Cresselia_7_2,
-        Move::Psychic,
-        Move::Psychic,
         Move::Toxic,
+        Move::Psychic,
         Move::Psychic,
         Move::Psychic,
         Move::Psychic,
@@ -627,9 +633,9 @@ TEST(
     opponent_chooses_moves_against_player(
         Cresselia_7_4,
         Heatran_7_1,
-        Move::HeatWave,
-        Move::HeatWave,
         Move::Ancientpower,
+        Move::HeatWave,
+        Move::FlashCannon,
         Move::HeatWave
     );
 }
@@ -655,7 +661,8 @@ TEST(
         Cresselia_7_4,
         Latios_7_1,
         Move::CalmMind,
-        Move::Psychic,
+        Move::CalmMind,
+        Move::DragonPulse,
         Move::DragonPulse
     );
 }

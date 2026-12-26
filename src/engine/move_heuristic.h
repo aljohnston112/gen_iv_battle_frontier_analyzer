@@ -85,6 +85,28 @@ MoveResult get_move_result(
         if (attacker_move == Move::Avalanche) {
             hits_to_ko = std::max(0, *hits_to_ko - 1);
         }
+        if (defender.get_current_item_for_effect() == Item::Leftovers) {
+            bool done = false;
+            while (!done) {
+                const uint16_t leftovers_hp =
+                    defender.get_original_stat(Stat::Health) / 16;
+                if (damage <= leftovers_hp) {
+                    hits_to_ko = std::nullopt;
+                    done = true;
+                } else {
+                    const uint16_t new_defender_hp =
+                        defender_hp + (*hits_to_ko * leftovers_hp);
+                    uint16_t new_hits_to_ko = static_cast<uint16_t>(
+                        std::ceil(static_cast<double>(new_defender_hp) / damage)
+                    );
+                    if (new_hits_to_ko == *hits_to_ko) {
+                        done = true;
+                    } else {
+                        hits_to_ko = new_hits_to_ko;
+                    }
+                }
+            }
+        }
     }
 
     MoveResult best{};
@@ -467,6 +489,16 @@ MoveResults get_move_results_when_choosing_move(
                 ? turn_result.player_move_damage
                 : turn_result.opponent_move_damage
         );
+    const Move defender_move_used =
+        attacker_is_player
+            ? turn_result.opponent_move_used
+            : turn_result.player_move_used;
+    const uint16_t defender_move_damage =
+        static_cast<uint16_t>(
+            attacker_is_player
+                ? turn_result.opponent_move_damage
+                : turn_result.player_move_damage
+        );
     if (temp_battle_state.is_battle_over()) {
         const std::optional<uint16_t> attacker_hits_to_ko =
             temp_defender.get_current_stat(Stat::Health) <= 0
@@ -488,11 +520,32 @@ MoveResults get_move_results_when_choosing_move(
             );
         }
         attacker_results.total_damage +=
-            defender.get_current_stat(Stat::Health) -
-            temp_defender.get_current_stat(Stat::Health);
+            std::max(0, defender.get_current_stat(Stat::Health) -
+                     temp_defender.get_current_stat(Stat::Health));
+        const std::optional<uint16_t> defender_hits_to_ko =
+            temp_attacker.get_current_stat(Stat::Health) <= 0
+                ? std::optional<uint16_t>{1}
+                : std::nullopt;
+        MoveResult defender_results{
+            .evaluated_move = defender_move_used,
+            .total_damage = 0,
+            .hits_to_ko = defender_hits_to_ko,
+            .won = defender_hits_to_ko.has_value()
+        };
+        if (defender_move_damage > 0) {
+            defender_results.add_line_item(
+                MoveDamage{
+                    .move = defender_move_used,
+                    .damage = defender_move_damage
+                }
+            );
+        }
+        defender_results.total_damage +=
+            std::max(0, attacker.get_current_stat(Stat::Health) -
+                     temp_attacker.get_current_stat(Stat::Health));
         return MoveResults{
             .attacker_results = attacker_results,
-            .defender_results = defender_move_result
+            .defender_results = defender_results
         };
     }
 
@@ -509,8 +562,42 @@ MoveResults get_move_results_when_choosing_move(
         }
     );
     attacker_results.total_damage +=
-        defender.get_current_stat(Stat::Health) -
-        temp_defender.get_current_stat(Stat::Health);
+        std::max(0, defender.get_current_stat(Stat::Health) -
+                 temp_defender.get_current_stat(Stat::Health));
+
+    MoveResult defender_results{
+        .evaluated_move = defender_move_used,
+        .line_size = 0,
+        .total_damage = 0,
+        .hits_to_ko = 1
+    };
+    defender_results.add_line_item(
+        MoveDamage{
+            .move = defender_move_used,
+            .damage = defender_move_damage
+        }
+    );
+    defender_results.total_damage +=
+        std::max(0, attacker.get_current_stat(Stat::Health) -
+                 temp_attacker.get_current_stat(Stat::Health));
+    MoveResult new_defender_move_result{
+        .evaluated_move = defender_move_result.line_size > 0
+                              ? defender_move_result.line[0].move
+                              : defender_move_result.evaluated_move,
+        .total_damage = 0,
+        .hits_to_ko =
+        defender_move_result.hits_to_ko.has_value() &&
+        *defender_move_result.hits_to_ko > 0
+            ? std::optional{*defender_move_result.hits_to_ko - 1}
+            : std::nullopt,
+        .won = defender_move_result.won
+    };
+    for (uint i = 1; i < defender_move_result.line_size; i++) {
+        new_defender_move_result.line[i - 1] = defender_move_result.line[i];
+        new_defender_move_result.line_size++;
+        new_defender_move_result.total_damage +=
+            defender_move_result.line[i].damage;
+    }
     MoveResults best_move_results = get_best_move_result(
         policy_container,
         temp_battle_state,
@@ -521,7 +608,7 @@ MoveResults get_move_results_when_choosing_move(
         ),
         who_attacker_is,
         std::nullopt,
-        defender_move_result,
+        new_defender_move_result,
         depth + 1
     );
     size_t i = 0;
@@ -553,10 +640,40 @@ MoveResults get_move_results_when_choosing_move(
     attacker_results.won = best_move_results.attacker_results.won;
     attacker_results.total_damage +=
         best_move_results.attacker_results.total_damage;
+
+    i = 0;
+    for (const auto line : best_move_results.defender_results.line) {
+        if (i < best_move_results.defender_results.line_size) {
+            defender_results.add_line_item(line);
+        } else {
+            break;
+        }
+        i++;
+    }
+    for (auto j = best_move_results.defender_results.line_size;
+         j < best_move_results.defender_results.hits_to_ko;
+         ++j
+    ) {
+        defender_results.add_line_item(
+            MoveDamage{
+                .move = best_move_results.defender_results.evaluated_move,
+                .damage = 0
+            }
+        );
+    }
+    defender_results.hits_to_ko =
+        best_move_results.defender_results.hits_to_ko
+            ? std::optional<uint16_t>{
+                1 + *best_move_results.defender_results.hits_to_ko
+            }
+            : std::nullopt;
+    defender_results.won = best_move_results.defender_results.won;
+    defender_results.total_damage +=
+        best_move_results.defender_results.total_damage;
     return
     {
         .attacker_results = attacker_results,
-        .defender_results = defender_move_result
+        .defender_results = defender_results
     };
 }
 

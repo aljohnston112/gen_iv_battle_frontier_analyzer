@@ -115,7 +115,7 @@ std::vector<PokemonBattleEntries> get_battle_entries(
              ] : std::views::enumerate(all_opponent_pokemon)
         ) {
             if (true
-                // && ((player_index == 26 && opponent_index == 21)
+                 // && ((player_index == 0 && opponent_index == 11)
                 // || (player_index == 11 && opponent_index == 26)
                 // )
             ) {

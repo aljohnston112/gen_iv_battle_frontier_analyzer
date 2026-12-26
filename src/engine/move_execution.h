@@ -54,7 +54,7 @@ uint16_t get_damage_of_move(
     ) [[unlikely]] {
         return 0;
     }
-    if (move == Move::MirrorCoat) [[unlikely]] {
+    if (move == Move::MirrorCoat && move_info->name != "MirrorCoat") [[unlikely]] {
         return 0;
     }
 
@@ -974,12 +974,30 @@ uint16_t execute_mirror_coat(
         is_player_attacker
             ? battle_state.player
             : battle_state.opponent;
-    const uint16_t damage = static_cast<uint16_t>(
-        std::max(
-            1,
-            attacker.get_last_move_that_dealt_damage().damage * 2
-        )
-    );
+    static MoveInfo mirror_coat_when_no_damage_taken{
+        .name = "MirrorCoat",
+        .move = Move::MirrorCoat,
+        .type = PokemonType::Psychic,
+        .category = Category::SPECIAL,
+        .power = 1,
+        .accuracy = 100,
+        .power_points = 99,
+        .effect_percent = 100
+    };
+    const uint16_t damage =
+        attacker.get_last_move_that_dealt_damage().damage > 0
+            ? static_cast<uint16_t>(
+                std::max(
+                    1,
+                    attacker.get_last_move_that_dealt_damage().damage * 2
+                )
+            )
+            : get_damage_of_move(
+                policy_container,
+                battle_state,
+                &mirror_coat_when_no_damage_taken,
+                who_attacker_is
+            );
     PokemonState& defender =
         is_player_attacker
             ? battle_state.opponent

@@ -35,6 +35,27 @@ TEST(
 
 TEST(
     MoveExecution,
+    MirrorCoatHasOneBasePowerIfDefenderSpecialMoveDidNoDamageThisTurn
+) {
+    BattleState battle_state{Suicune_7_1, Entei_7_3};
+
+    battle_state.player.set_last_move_that_dealt_damage(
+        Move::FireBlast,
+        0
+    );
+    EXPECT_EQ(
+        1,
+        execute_move(
+            DEFAULT_POLICY_CONTAINER_WITHOUT_LOGGING,
+            battle_state,
+            Who::Player,
+            Move::MirrorCoat
+        )
+    );
+}
+
+TEST(
+    MoveExecution,
     MirrorCoatFailsIfNotDamagedThisTurn
 ) {
     BattleState battle_state{Suicune_7_1, Entei_7_3};
